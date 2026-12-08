@@ -1657,7 +1657,7 @@ static void DrawSplash(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float t) {
 static void DrawSettingsOverlay() {
     if (!g_showSettings) return;
     ImGuiIO& io = ImGui::GetIO();
-    const float w = 424.0f, h = 446.0f;
+    const float w = 424.0f, h = 462.0f;
     ImGui::SetNextWindowPos(
         ImVec2((io.DisplaySize.x - w) * 0.5f, (io.DisplaySize.y - h) * 0.5f),
         ImGuiCond_Always);
@@ -1685,11 +1685,12 @@ static void DrawSettingsOverlay() {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 6.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, 3.0f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(16, 14));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 7));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8, 6));
 
     bool open = true;
     ImGui::Begin("Vipern Settings", &open, ImGuiWindowFlags_NoCollapse |
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings);
+        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoScrollbar);
     g_showSettings = open;
 
     bool changed = false;
