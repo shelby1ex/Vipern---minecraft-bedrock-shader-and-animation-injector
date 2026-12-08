@@ -495,6 +495,66 @@ static void UpdateFailed(const std::wstring& why) {
     Log(LogLevel::Warn, "Update check failed: " + ToUtf8(why));
 }
 
+// Fetch the latest release tag and the VipernSetup.exe download URL.
+static bool FetchLatestRelease(std::string& tag, std::string& url, std::wstring& err) {
+    std::string json;
+    if (!HttpGet(kReleaseApiUrl, &json, L"", nullptr, err)) return false;
+    if (!JsonString(json, 0, "tag_name", tag)) {
+        err = L"The latest release has no tag";
+        return false;
+    }
+
+    url.clear();
+    size_t pos = 0;
+    for (;;) {
+        std::string name;
+        size_t afterName = 0;
+        if (!JsonString(json, pos, "name", name, &afterName)) break;
+        if (name == kUpdateAssetName &&
+            JsonString(json, afterName, "browser_download_url", url))
+            break;
+        pos = afterName;
+    }
+    if (url.empty()) {
+        err = L"VipernSetup.exe is missing from the latest release";
+        return false;
+    }
+    return true;
+}
+
+static bool DownloadUpdate(const std::string& url, std::wstring& file,
+    std::atomic<int>* progress, std::wstring& err) {
+    wchar_t tmp[MAX_PATH]{};
+    GetTempPathW(MAX_PATH, tmp);
+    file = JoinPath(tmp, L"VipernSetup.exe");
+    DeleteFileW(file.c_str());
+    if (progress) progress->store(0);
+    if (!HttpGet(Utf8ToWide(url), nullptr, file, progress, err)) {
+        DeleteFileW(file.c_str());
+        return false;
+    }
+    if (progress) progress->store(100);
+    return true;
+}
+
+static bool RunUpdateInstaller(const std::wstring& file, std::wstring& err) {
+    std::wstring args =
+        L"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS";
+    SHELLEXECUTEINFOW sei{};
+    sei.cbSize = sizeof(sei);
+    sei.fMask = SEE_MASK_NOASYNC;
+    sei.lpVerb = L"open";
+    sei.lpFile = file.c_str();
+    sei.lpParameters = args.c_str();
+    sei.nShow = SW_SHOWNORMAL;
+    if (!ShellExecuteExW(&sei)) {
+        err = L"Could not start the downloaded installer";
+        return false;
+    }
+    if (sei.hProcess) CloseHandle(sei.hProcess);
+    return true;
+}
+
 static void StartUpdateCheck(bool manual) {
     UpdateState st = g_updateState.load();
     if (st == UpdateState::Checking || st == UpdateState::Downloading ||
@@ -510,33 +570,10 @@ static void StartUpdateCheck(bool manual) {
         "Checking for updates in the background...");
 
     std::thread([] {
-        std::string json;
+        std::string tag, url;
         std::wstring err;
-        if (!HttpGet(kReleaseApiUrl, &json, L"", nullptr, err)) {
+        if (!FetchLatestRelease(tag, url, err)) {
             UpdateFailed(err);
-            return;
-        }
-
-        std::string tag;
-        if (!JsonString(json, 0, "tag_name", tag)) {
-            UpdateFailed(L"The latest release has no tag");
-            return;
-        }
-
-        // Find the VipernSetup.exe asset in the release.
-        std::string url;
-        size_t pos = 0;
-        for (;;) {
-            std::string name;
-            size_t afterName = 0;
-            if (!JsonString(json, pos, "name", name, &afterName)) break;
-            if (name == kUpdateAssetName &&
-                JsonString(json, afterName, "browser_download_url", url))
-                break;
-            pos = afterName;
-        }
-        if (url.empty()) {
-            UpdateFailed(L"VipernSetup.exe is missing from the latest release");
             return;
         }
 
@@ -575,37 +612,19 @@ static void StartUpdateDownload() {
     Log(LogLevel::Info, "Downloading the Vipern update...");
 
     std::thread([url] {
-        wchar_t tmp[MAX_PATH]{};
-        GetTempPathW(MAX_PATH, tmp);
-        std::wstring file = JoinPath(tmp, L"VipernSetup.exe");
-        DeleteFileW(file.c_str());
-
-        std::wstring err;
-        if (!HttpGet(Utf8ToWide(url), nullptr, file, &g_updateProgress, err)) {
-            DeleteFileW(file.c_str());
+        std::wstring file, err;
+        if (!DownloadUpdate(url, file, &g_updateProgress, err)) {
             UpdateFailed(err.empty() ? L"The update download failed" : err);
             return;
         }
 
-        g_updateProgress = 100;
         g_updateState = UpdateState::Ready;
         Log(LogLevel::Ok, "Update downloaded. Starting the installer...");
-
-        std::wstring args =
-            L"/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS /RESTARTAPPLICATIONS";
-        SHELLEXECUTEINFOW sei{};
-        sei.cbSize = sizeof(sei);
-        sei.fMask = SEE_MASK_NOASYNC;
-        sei.lpVerb = L"open";
-        sei.lpFile = file.c_str();
-        sei.lpParameters = args.c_str();
-        sei.nShow = SW_SHOWNORMAL;
-        if (ShellExecuteExW(&sei)) {
-            if (sei.hProcess) CloseHandle(sei.hProcess);
-            PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
-        } else {
-            UpdateFailed(L"Could not start the downloaded installer");
+        if (!RunUpdateInstaller(file, err)) {
+            UpdateFailed(err);
+            return;
         }
+        PostMessageW(g_hwnd, WM_CLOSE, 0, 0);
     }).detach();
 }
 
@@ -1978,9 +1997,42 @@ int APIENTRY wWinMain(HINSTANCE hInstance, HINSTANCE, LPWSTR, int) {
     bool cliLaunch = HasArg(argc, argv, L"--launch");
     bool cliSetup = HasArg(argc, argv, L"--setup-shader");
     bool cliSettings = HasArg(argc, argv, L"--settings");
+    bool cliCheckUpdate = HasArg(argc, argv, L"--check-update");
+    bool cliUpdateNow = HasArg(argc, argv, L"--update-now");
     if (argv) LocalFree(argv);
 
     if (cliSettings) g_showSettings = true;
+
+    if (cliCheckUpdate || cliUpdateNow) {
+        std::string tag, url;
+        std::wstring err;
+        if (!FetchLatestRelease(tag, url, err)) {
+            Log(LogLevel::Err, "Update check failed: " + ToUtf8(err));
+            return 2;
+        }
+        SemVer remote{}, local{};
+        ParseVersion(tag, remote);
+        ParseVersion(kAppVersion, local);
+        if (CompareVersion(remote, local) <= 0) {
+            Log(LogLevel::Ok,
+                std::string("Vipern is up to date (v") + kAppVersion + ").");
+            return 0;
+        }
+        Log(LogLevel::Ok, "Update available: " + tag + ".");
+        if (cliCheckUpdate) return 10;
+
+        std::wstring file;
+        if (!DownloadUpdate(url, file, nullptr, err)) {
+            Log(LogLevel::Err, "Update download failed: " + ToUtf8(err));
+            return 2;
+        }
+        Log(LogLevel::Ok, "Update downloaded. Starting the installer...");
+        if (!RunUpdateInstaller(file, err)) {
+            Log(LogLevel::Err, "Installer failed: " + ToUtf8(err));
+            return 2;
+        }
+        return 0;
+    }
 
     if (cliSetup) {
         CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
