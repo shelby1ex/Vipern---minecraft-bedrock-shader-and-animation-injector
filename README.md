@@ -47,6 +47,16 @@ the footer offers **Install update**; Vipern downloads it to `%TEMP%`, runs the 
 silently, and closes itself. You can also check manually from the footer or disable the
 automatic check in Settings.
 
+## Command line
+
+```bat
+Vipern.exe --setup-shader    Remount packs, global resources and Fancy mode
+Vipern.exe --inject-shader   Inject the shader into a running game (or launch it)
+Vipern.exe --launch          Launch Minecraft
+Vipern.exe --check-update    Exit 0 = up to date, 10 = update available, 2 = error
+Vipern.exe --update-now      Download and install the latest update silently
+```
+
 ## Build from source
 
 Launcher (MSVC 2022 Build Tools):
