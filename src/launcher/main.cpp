@@ -43,8 +43,8 @@
 #pragma comment(lib, "winhttp.lib")
 
 // Launcher version. Keep in sync with Vipern.iss and the release tag.
-#define VIPERN_VERSION_W L"1.2.1"
-static const char* kAppVersion = "1.2.1";
+#define VIPERN_VERSION_W L"1.2.2"
+static const char* kAppVersion = "1.2.2";
 
 // ---------------------------------------------------------------------------
 // State
@@ -226,7 +226,7 @@ static void EnsureDir(const std::wstring& path) {
 static const wchar_t* kShaderPackFolder  = L"Vipern";
 static const char*    kShaderPackName    = "Vipern Shader + Actions & Stuff";
 static const char*    kShaderPackUuid    = "7c1f5a2e-9b3d-4e6f-8a10-2d4c6b8e0f31";
-static const char*    kShaderPackVersion = "[ 1, 2, 1 ]";
+static const char*    kShaderPackVersion = "[ 1, 2, 2 ]";
 
 // Old separately-installed packs. They are removed from Global Resources and
 // from resource_packs so they cannot fight the merged pack.
