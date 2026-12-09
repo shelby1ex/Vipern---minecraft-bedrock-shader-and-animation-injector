@@ -43,8 +43,8 @@
 #pragma comment(lib, "winhttp.lib")
 
 // Launcher version. Keep in sync with Vipern.iss and the release tag.
-#define VIPERN_VERSION_W L"1.2.2"
-static const char* kAppVersion = "1.2.2";
+#define VIPERN_VERSION_W L"1.2.3"
+static const char* kAppVersion = "1.2.3";
 
 // ---------------------------------------------------------------------------
 // State
@@ -73,9 +73,10 @@ struct LauncherSettings {
     bool shader = true;
     bool animations = true;
     bool forceFancy = true;
-    bool autoInject = false;
+    bool autoInject = true;
     bool closeAfterInject = false;
     bool checkUpdates = true;
+    int settingsVersion = 0;
 };
 static LauncherSettings g_cfg;
 static bool g_showSettings = false;
@@ -637,8 +638,7 @@ static std::wstring SettingsPath() {
     return JoinPath(dir, L"settings.ini");
 }
 
-static int SettingsValue(const std::string& text, const char* key, int def) {
-    size_t p = 0;
+static int SettingsValue(const std::string& text, const char* key, int def) {    size_t p = 0;
     while (p < text.size()) {
         size_t e = text.find('\n', p);
         if (e == std::string::npos) e = text.size();
@@ -655,6 +655,8 @@ static int SettingsValue(const std::string& text, const char* key, int def) {
     return def;
 }
 
+static void SaveSettings();
+
 static void LoadSettings() {
     std::wstring path = SettingsPath();
     std::string text;
@@ -662,9 +664,21 @@ static void LoadSettings() {
     g_cfg.shader = SettingsValue(text, "shader", 1) != 0;
     g_cfg.animations = g_cfg.shader;  // shader and animations share one pack
     g_cfg.forceFancy = SettingsValue(text, "force_fancy", 1) != 0;
-    g_cfg.autoInject = SettingsValue(text, "auto_inject", 0) != 0;
+    g_cfg.autoInject = SettingsValue(text, "auto_inject", 1) != 0;
     g_cfg.closeAfterInject = SettingsValue(text, "close_after_inject", 0) != 0;
     g_cfg.checkUpdates = SettingsValue(text, "check_updates", 1) != 0;
+    g_cfg.settingsVersion = SettingsValue(text, "settings_version", 0);
+
+    // One-time migration. Older builds defaulted auto-inject to off, so any
+    // Minecraft launch outside the big "Inject Shader" button (the small
+    // "Launch" link, the Start menu, the Xbox app) loaded the resource pack -
+    // animations - but never injected the shader. That is the "animations work
+    // but the shader is gone" flip-flop. Turn auto-inject on once here.
+    if (SettingsValue(text, "settings_version", 0) < 1) {
+        g_cfg.autoInject = true;
+        g_cfg.settingsVersion = 1;
+        SaveSettings();
+    }
 }
 
 static void SaveSettings() {
@@ -673,10 +687,12 @@ static void SaveSettings() {
     char buf[256];
     snprintf(buf, sizeof(buf),
         "shader=%d\nanimations=%d\nforce_fancy=%d\n"
-        "auto_inject=%d\nclose_after_inject=%d\ncheck_updates=%d\n",
+        "auto_inject=%d\nclose_after_inject=%d\ncheck_updates=%d\n"
+        "settings_version=%d\n",
         g_cfg.shader ? 1 : 0, g_cfg.animations ? 1 : 0,
         g_cfg.forceFancy ? 1 : 0, g_cfg.autoInject ? 1 : 0,
-        g_cfg.closeAfterInject ? 1 : 0, g_cfg.checkUpdates ? 1 : 0);
+        g_cfg.closeAfterInject ? 1 : 0, g_cfg.checkUpdates ? 1 : 0,
+        g_cfg.settingsVersion);
     WriteTextFile(path, buf);
 }
 
@@ -910,6 +926,40 @@ static bool SetFancyGraphics(const std::wstring& comjRoot, bool& changed) {
     return WriteTextFile(path, out);
 }
 
+// Some old worlds still list the retired split shader/anim packs (SoftEye and
+// the old separate Vipern packs) at the world level. A world-level pack
+// overrides the global one, so such a world renders that pack's materials
+// instead of Vipern - the shader looks "gone" only in those worlds. Strip the
+// stale entries from every world_resource_packs.json.
+static void RemoveStaleWorldPacks(const std::wstring& comjRoot) {
+    std::wstring worlds = JoinPath(comjRoot, L"minecraftWorlds");
+    if (!PathIsDir(worlds)) return;
+    WIN32_FIND_DATAW fd{};
+    HANDLE h = FindFirstFileW((worlds + L"\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE) return;
+    int cleaned = 0;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        if (wcscmp(fd.cFileName, L".") == 0 || wcscmp(fd.cFileName, L"..") == 0) continue;
+        std::wstring path =
+            JoinPath(JoinPath(worlds, fd.cFileName), L"world_resource_packs.json");
+        std::string text;
+        if (!ReadTextFile(path, text)) continue;
+        bool changed = false;
+        for (const char* uuid : { kLegacyPackUuid, kOldShaderPackUuid, kOldAnimPackUuid }) {
+            if (RemovePackEntry(text, uuid)) changed = true;
+        }
+        if (changed) {
+            BackupOnce(path);
+            if (WriteTextFile(path, text)) cleaned++;
+        }
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    if (cleaned > 0)
+        Log(LogLevel::Info,
+            "Removed old shader packs from " + std::to_string(cleaned) + " world(s).");
+}
+
 static void EnsurePackSetup(bool gameRunning) {
     std::vector<std::wstring> roots = FindComMojangRoots();
     if (roots.empty()) {
@@ -955,6 +1005,7 @@ static void EnsurePackSetup(bool gameRunning) {
                 if (SetFancyGraphics(root, changed) && changed) fancyChanged = true;
             }
         }
+        RemoveStaleWorldPacks(root);
     }
 
     if (wantPack && !packOk)
@@ -1897,11 +1948,18 @@ static void DrawUI() {
         g_focusSettings = true;
     }
     if (DrawLinkButton(dl, "##launch_mc", ImVec2(wp.x + 490.0f, wp.y + 408.0f),
-        ImVec2(54.0f, 34.0f), "Launch", COL_MUTED, COL_TEXT)) {
-        Log(LogLevel::Info, "Launching Minecraft...");
-        if (LaunchMinecraft()) Log(LogLevel::Ok, "Launch request sent.");
-        else Log(LogLevel::Err, "Launch failed. Open Minecraft manually.");
-        g_lastStatusPoll = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+        ImVec2(54.0f, 34.0f), "Play", COL_MUTED, COL_TEXT)) {
+        // Launch AND inject. Starting the pack without the DLL is exactly the
+        // "animations work but the shader is gone" state, so "Play" must never
+        // take that path while the shader is enabled.
+        if (g_cfg.shader) {
+            StartInjection(true);
+        } else {
+            Log(LogLevel::Info, "Launching Minecraft...");
+            if (LaunchMinecraft()) Log(LogLevel::Ok, "Launch request sent.");
+            else Log(LogLevel::Err, "Launch failed. Open Minecraft manually.");
+            g_lastStatusPoll = std::chrono::steady_clock::now() - std::chrono::seconds(10);
+        }
     }
     if (DrawLinkButton(dl, "##kill", ImVec2(wp.x + 548.0f, wp.y + 408.0f),
         ImVec2(68.0f, 34.0f), "Kill Vipern", COL_MUTED, COL_RED)) {

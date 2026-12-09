@@ -22,8 +22,12 @@ needs. No Vibrant Visuals and no combat automation.
   on the `format_version 2` manifest that this Bedrock build actually loads, instead of
   the `pack_optimization_version` manifest it rejects.
 - **No face blink** — the A&S expression blink is disabled, so player faces look normal.
-- One-click **Inject Shader**, optional auto-inject when Minecraft starts, and an always-on
-  Fancy graphics mode so the shader actually loads.
+- One-click **Inject Shader**, and the **Play** button launches Minecraft *and* injects, so
+  you never get animations without the shader. Auto-inject is **on by default**, so starting
+  Minecraft from the Start menu or Xbox app while Vipern is open is injected automatically.
+- **Always re-armed.** Each launch re-activates the pack in Global Resources and removes
+  stale old shader packs from individual worlds, so a world can't silently override Vipern.
+- **Fancy** graphics mode is forced so the forward shader actually loads.
 - Bundled packs are installed **and refreshed** automatically when a new version ships.
 - **Automatic updates** from GitHub Releases, with a manual *Check for updates* action.
 
@@ -38,8 +42,8 @@ needs. No Vibrant Visuals and no combat automation.
 1. Download **`VipernSetup.exe`** from [Releases](../../releases/latest).
 2. Run it. The installer is per-user and does not need administrator rights:
    it installs to `%LOCALAPPDATA%\Programs\Vipern`.
-3. Open Vipern, then click **Inject Shader** (or enable *Auto-inject when Minecraft starts*
-   in Settings). Launch Minecraft from Vipern or from the Microsoft Store.
+3. Open Vipern, then click **Inject Shader** or **Play**. Auto-inject is on by default, so
+   launching Minecraft any other way while Vipern is open also injects the shader.
 4. Keep **Graphics Mode on Fancy**. Vipern switches it automatically and turns Vibrant
    Visuals off, because the forward RenderDragon shader cannot run with Vibrant Visuals.
 

@@ -2,7 +2,7 @@
 ; Build with:  "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\Vipern.iss
 
 #define MyAppName "Vipern"
-#define MyAppVersion "1.2.2"
+#define MyAppVersion "1.2.3"
 #define MyAppPublisher "shelby1ex"
 #define MyAppURL "https://github.com/shelby1ex/Vipern---minecraft-bedrock-shader-and-animation-injector"
 #define MyAppExeName "Vipern.exe"
@@ -19,7 +19,7 @@ AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
 AppUpdatesURL={#MyAppURL}/releases
-VersionInfoVersion=1.2.2.0
+VersionInfoVersion=1.2.3.0
 VersionInfoCompany={#MyAppPublisher}
 VersionInfoDescription={#MyAppName} Launcher Setup
 VersionInfoProductName={#MyAppName}
