@@ -1,0 +1,8 @@
+Vipern merged resource pack
+===========================
+
+Newb Classic shader by devendrn (MIT). Modified for Vipern.
+Actions & Stuff by Oreville Studios Ltd. All rights to that content
+belong to its authors.
+
+Merged and packaged by shelby1ex.

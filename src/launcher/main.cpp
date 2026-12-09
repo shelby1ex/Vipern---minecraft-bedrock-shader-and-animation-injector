@@ -43,8 +43,8 @@
 #pragma comment(lib, "winhttp.lib")
 
 // Launcher version. Keep in sync with Vipern.iss and the release tag.
-#define VIPERN_VERSION_W L"1.1.0"
-static const char* kAppVersion = "1.1.0";
+#define VIPERN_VERSION_W L"1.2.1"
+static const char* kAppVersion = "1.2.1";
 
 // ---------------------------------------------------------------------------
 // State
@@ -218,26 +218,24 @@ static void EnsureDir(const std::wstring& path) {
 // therefore make sure the pack is installed, listed in
 // global_resource_packs.json, and that graphics mode is Fancy (1).
 //
-// Bundled pack: Newb Classic v16.57 (min_engine_version 1.26.60), which is
-// built for current Minecraft Bedrock RenderDragon builds.
+// Bundled pack: one merged pack containing Newb Classic v16.57 and Actions &
+// Stuff 1.1.39 (Vanilla Experience). Keeping them in a single pack means the
+// material-bin loader always finds the shader materials and Actions & Stuff
+// can no longer override them as a second resource pack.
 // ---------------------------------------------------------------------------
-static const wchar_t* kShaderPackFolder  = L"NewbClassic";
-static const char*    kShaderPackName    = "Newb Classic";
-static const char*    kShaderPackUuid    = "95f774cf-4afa-73e7-a21a-72146307b1d2";
-static const char*    kShaderPackVersion = "[ 0, 16, 57 ]";
+static const wchar_t* kShaderPackFolder  = L"Vipern";
+static const char*    kShaderPackName    = "Vipern Shader + Actions & Stuff";
+static const char*    kShaderPackUuid    = "7c1f5a2e-9b3d-4e6f-8a10-2d4c6b8e0f31";
+static const char*    kShaderPackVersion = "[ 1, 2, 1 ]";
 
-// Bundled animation/texture pack. Applied as a second global resource pack;
-// the shader pack must stay first so material-bin loaders find it.
-static const wchar_t* kAnimPackFolder  = L"ActionsAndStuff";
-static const char*    kAnimPackName    = "Actions & Stuff";
-static const char*    kAnimPackUuid    = "2cf066eb-1254-4b7d-affb-80fe3216b18c";
-static const char*    kAnimPackVersion = "[ 1, 1, 39 ]";
-// Only the Vanilla subpack is used: vanilla blocks and menus, custom
-// animations, mobs and held items.
-static const char*    kAnimSubpackId   = "SP1";
-static const char*    kAnimSubpackName = "Vanilla Experience";
+// Old separately-installed packs. They are removed from Global Resources and
+// from resource_packs so they cannot fight the merged pack.
+static const char*    kOldShaderPackUuid = "95f774cf-4afa-73e7-a21a-72146307b1d2";
+static const char*    kOldAnimPackUuid   = "2cf066eb-1254-4b7d-affb-80fe3216b18c";
+static const wchar_t* kOldShaderPackFolder = L"NewbClassic";
+static const wchar_t* kOldAnimPackFolder   = L"ActionsAndStuff";
 
-// Old bundled pack that must not stay active once the new packs are installed.
+// Old bundled pack that must not stay active once the new pack is installed.
 static const char*    kLegacyPackUuid    = "cf9898eb-b953-46f7-9dc6-f149582f7f47";
 
 static bool PathIsDir(const std::wstring& p) {
@@ -662,7 +660,7 @@ static void LoadSettings() {
     std::string text;
     if (path.empty() || !ReadTextFile(path, text)) return;
     g_cfg.shader = SettingsValue(text, "shader", 1) != 0;
-    g_cfg.animations = SettingsValue(text, "animations", 1) != 0;
+    g_cfg.animations = g_cfg.shader;  // shader and animations share one pack
     g_cfg.forceFancy = SettingsValue(text, "force_fancy", 1) != 0;
     g_cfg.autoInject = SettingsValue(text, "auto_inject", 0) != 0;
     g_cfg.closeAfterInject = SettingsValue(text, "close_after_inject", 0) != 0;
@@ -729,18 +727,34 @@ static void RemoveDirRecursive(const std::wstring& path) {
     RemoveDirectoryW(path.c_str());
 }
 
-// Reads the first "version": [x, y, z] from a pack manifest.
+// Reads the first pack version from a manifest. Supports both
+// "version": [x, y, z] and the format_version 3 form "version": "x.y.z".
 static bool ReadPackVersion(const std::wstring& manifest, int v[3]) {
     std::string text;
     if (!ReadTextFile(manifest, text)) return false;
     size_t p = text.find("\"version\"");
     if (p == std::string::npos) return false;
-    p = text.find('[', p);
+    p = text.find(':', p);
     if (p == std::string::npos) return false;
-    size_t e = text.find(']', p);
-    if (e == std::string::npos) return false;
-    std::string arr = text.substr(p, e - p + 1);
-    return sscanf_s(arr.c_str(), "[%d,%d,%d]", &v[0], &v[1], &v[2]) == 3;
+    p++;
+    while (p < text.size() && (text[p] == ' ' || text[p] == '\t' ||
+                               text[p] == '\r' || text[p] == '\n'))
+        p++;
+    if (p >= text.size()) return false;
+
+    if (text[p] == '[') {
+        size_t e = text.find(']', p);
+        if (e == std::string::npos) return false;
+        std::string arr = text.substr(p, e - p + 1);
+        return sscanf_s(arr.c_str(), "[%d,%d,%d]", &v[0], &v[1], &v[2]) == 3;
+    }
+    if (text[p] == '"') {
+        size_t e = text.find('"', p + 1);
+        if (e == std::string::npos) return false;
+        std::string ver = text.substr(p + 1, e - p - 1);
+        return sscanf_s(ver.c_str(), "%d.%d.%d", &v[0], &v[1], &v[2]) == 3;
+    }
+    return false;
 }
 
 // Installs or refreshes a bundled pack. `updated` is set when files were
@@ -826,10 +840,12 @@ static bool SyncPackInGlobal(const std::wstring& comjRoot) {
         (unsigned char)text[1] == 0xBB && (unsigned char)text[2] == 0xBF)
         text.erase(0, 3);
 
-    // Drop Vipern-managed entries and the retired SoftEye pack.
+    // Drop Vipern-managed entries, the old split packs and the retired
+    // SoftEye pack.
     RemovePackEntry(text, kLegacyPackUuid);
+    RemovePackEntry(text, kOldShaderPackUuid);
+    RemovePackEntry(text, kOldAnimPackUuid);
     RemovePackEntry(text, kShaderPackUuid);
-    RemovePackEntry(text, kAnimPackUuid);
 
     size_t lb = text.find('[');
     size_t rb = text.find_last_of(']');
@@ -848,10 +864,8 @@ static bool SyncPackInGlobal(const std::wstring& comjRoot) {
     trim(body);
 
     std::vector<std::string> entries;
-    if (g_cfg.shader)
-        entries.push_back(PackEntryJson(kShaderPackUuid, kShaderPackVersion, "default"));
-    if (g_cfg.animations)
-        entries.push_back(PackEntryJson(kAnimPackUuid, kAnimPackVersion, kAnimSubpackId));
+    if (g_cfg.shader || g_cfg.animations)
+        entries.push_back(PackEntryJson(kShaderPackUuid, kShaderPackVersion, nullptr));
 
     std::string out = "[\n";
     if (!body.empty()) out += body;
@@ -904,29 +918,33 @@ static void EnsurePackSetup(bool gameRunning) {
         return;
     }
 
-    bool shaderOk = !g_cfg.shader;
-    bool animOk = !g_cfg.animations;
+    const bool wantPack = g_cfg.shader || g_cfg.animations;
+    bool packOk = !wantPack;
     bool synced = false, fancyChanged = false;
 
     for (const auto& root : roots) {
         std::wstring rp = JoinPath(root, L"resource_packs");
         if (PathIsDir(rp)) {
-            if (g_cfg.shader) {
-                bool updated = false;
-                if (InstallPack(root, kShaderPackFolder, &updated)) {
-                    shaderOk = true;
-                    if (updated)
-                        Log(LogLevel::Ok,
-                            std::string("Installed the ") + kShaderPackName + " shader pack.");
+            // The old split packs must not stay installed: they would override
+            // the merged pack's materials as a second resource pack.
+            bool removedOld = false;
+            for (const wchar_t* old : { kOldShaderPackFolder, kOldAnimPackFolder }) {
+                std::wstring stale = JoinPath(rp, old);
+                if (PathIsDir(stale)) {
+                    RemoveDirRecursive(stale);
+                    removedOld = true;
                 }
             }
-            if (g_cfg.animations) {
+            if (removedOld)
+                Log(LogLevel::Info, "Removed the old split shader/animation packs.");
+
+            if (wantPack) {
                 bool updated = false;
-                if (InstallPack(root, kAnimPackFolder, &updated)) {
-                    animOk = true;
+                if (InstallPack(root, kShaderPackFolder, &updated)) {
+                    packOk = true;
                     if (updated)
                         Log(LogLevel::Ok,
-                            std::string("Installed the ") + kAnimPackName + " animation pack.");
+                            std::string("Installed the ") + kShaderPackName + " pack.");
                 }
             }
         }
@@ -939,30 +957,21 @@ static void EnsurePackSetup(bool gameRunning) {
         }
     }
 
-    if (g_cfg.shader && !shaderOk)
+    if (wantPack && !packOk)
         Log(LogLevel::Warn,
             std::string(kShaderPackName) +
             " pack missing and could not be installed. Copy it into resource_packs.");
-    if (g_cfg.animations && !animOk)
-        Log(LogLevel::Warn,
-            std::string(kAnimPackName) +
-            " pack missing and could not be installed. Copy it into resource_packs.");
 
     if (synced) {
-        std::string msg = "Active in Global Resources: ";
-        if (!g_cfg.shader && !g_cfg.animations) {
-            msg = "Vipern packs disabled in Global Resources.";
+        if (!wantPack) {
+            Log(LogLevel::Ok, "Vipern pack disabled in Global Resources.");
         } else {
-            if (g_cfg.shader) msg += kShaderPackName;
-            if (g_cfg.shader && g_cfg.animations) msg += " + ";
-            if (g_cfg.animations)
-                msg += std::string(kAnimPackName) + " (" + kAnimSubpackName + ")";
-            msg += ".";
+            Log(LogLevel::Ok,
+                std::string("Active in Global Resources: ") + kShaderPackName + ".");
         }
-        Log(LogLevel::Ok, msg);
     } else {
         Log(LogLevel::Warn,
-            "Could not update global_resource_packs.json. Enable the packs manually.");
+            "Could not update global_resource_packs.json. Enable the Vipern pack manually.");
     }
 
     if (fancyChanged) {
@@ -1696,16 +1705,18 @@ static void DrawSettingsOverlay() {
     bool changed = false;
     ImGui::TextColored(accent, "PACKS");
     ImGui::Separator();
-    changed |= ImGui::Checkbox("RenderDragon shader  (Newb Classic v16.57)", &g_cfg.shader);
-    changed |= ImGui::Checkbox("Actions & Stuff animations", &g_cfg.animations);
+    if (ImGui::Checkbox("Vipern shader + Actions & Stuff  (one merged pack)",
+            &g_cfg.shader)) {
+        g_cfg.animations = g_cfg.shader;
+        changed = true;
+    }
 
-    ImGui::BeginDisabled(!g_cfg.animations);
-    ImGui::TextUnformatted("Actions & Stuff experience");
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_TEXT_DIM),
+        "Newb Classic v16.57 shader and Actions & Stuff 1.1.39 in one pack.");
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_MUTED),
         "Vanilla Experience - animations, mobs and held items only.");
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_MUTED),
         "Block textures, menus and the main-menu panorama stay vanilla.");
-    ImGui::EndDisabled();
 
     ImGui::Spacing();
     ImGui::TextColored(accent, "GRAPHICS");
@@ -1786,13 +1797,13 @@ static void DrawUI() {
     const float px = wp.x + 24.0f;
     const float py = wp.y + 92.0f;
     AddText(dl, g_fontBody, 12.0f, ImVec2(px, py),
-        COL_TEXT_DIM, "The Newb Classic shader (v16.57) is installed and enabled");
+        COL_TEXT_DIM, "One merged pack: Newb Classic v16.57 + Actions & Stuff 1.1.39.");
     AddText(dl, g_fontBody, 12.0f, ImVec2(px, py + 13.5f),
-        COL_TEXT_DIM, "automatically - no Vibrant Visuals needed. Built for 26.60+.");
+        COL_TEXT_DIM, "The shader and animations install and enable automatically.");
     AddText(dl, g_fontBody, 12.0f, ImVec2(px, py + 40.5f),
-        COL_TEXT_DIM, "Actions & Stuff (Vanilla Experience) adds animations, mobs");
+        COL_TEXT_DIM, "Vanilla Experience - animations, mobs and held items only.");
     AddText(dl, g_fontBody, 12.0f, ImVec2(px, py + 54.0f),
-        COL_TEXT_DIM, "and held items - blocks, menus and the panorama stay vanilla.");
+        COL_TEXT_DIM, "Blocks, menus and the main-menu panorama stay vanilla.");
     AddText(dl, g_fontBody, 12.0f, ImVec2(px, py + 67.5f),
         COL_TEXT_DIM, "Keep Graphics Mode on Fancy. Vipern injects the RenderDragon");
     AddText(dl, g_fontBody, 12.0f, ImVec2(px, py + 81.0f),
@@ -1812,9 +1823,9 @@ static void DrawUI() {
         DrawStatusRow(dl, sx, sy + 62.0f, sw, "SHADER",
             g_status.shaderLoaded ? "Injected" : "Not injected", g_status.shaderLoaded);
         char animVal[64];
-        if (g_cfg.animations) snprintf(animVal, sizeof(animVal), "%s", kAnimSubpackName);
+        if (g_cfg.shader) snprintf(animVal, sizeof(animVal), "Merged");
         else snprintf(animVal, sizeof(animVal), "Disabled");
-        DrawStatusRow(dl, sx, sy + 102.0f, sw, "ANIMATIONS", animVal, g_cfg.animations);
+        DrawStatusRow(dl, sx, sy + 102.0f, sw, "ANIMATIONS", animVal, g_cfg.shader);
 
         std::string last;
         {

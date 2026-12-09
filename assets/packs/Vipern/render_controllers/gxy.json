@@ -1,0 +1,1 @@
+{"format_version":"1.10.0","render_controllers":{"controller.render.oreville_ans.mgjogc":{"geometry":"v.cdrzno?Geometry.hzuotp:Geometry.default","textures":["v.cdrzno?Texture.xivjxm:Texture.default"],"materials":[{"*":"Material.default"}],"on_fire_color":{"r":1,"g":0.4,"b":0,"a":"Math.cos(q.life_time*1200)*-0.35+0.35"}}}}

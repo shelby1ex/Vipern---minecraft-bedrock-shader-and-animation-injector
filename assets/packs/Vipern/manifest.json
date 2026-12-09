@@ -1,0 +1,38 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Vipern Shader + Actions & Stuff",
+    "description": "§bShader and animations in one pack\n§7Newb Classic v16.57 + Actions & Stuff 1.1.39\n§7Vanilla Experience: animations, mobs and held items only\n§3github.com/shelby1ex",
+    "uuid": "7c1f5a2e-9b3d-4e6f-8a10-2d4c6b8e0f31",
+    "version": [
+      1,
+      2,
+      1
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      60
+    ]
+  },
+  "modules": [
+    {
+      "description": "Vipern shader + animations",
+      "type": "resources",
+      "uuid": "3e8d1b47-6c2a-4f59-9d0e-5a7b3c1f8e62",
+      "version": [
+        1,
+        2,
+        1
+      ]
+    }
+  ],
+  "metadata": {
+    "authors": [
+      "devendrn",
+      "Oreville Studios Ltd",
+      "shelby1ex"
+    ],
+    "url": "https://github.com/shelby1ex/Vipern---minecraft-bedrock-shader-and-animation-injector"
+  }
+}

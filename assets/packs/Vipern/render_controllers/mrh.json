@@ -1,0 +1,1 @@
+{"format_version":"1.10.0","render_controllers":{"controller.render.oreville_ans.xznmcl":{"geometry":"Geometry.default","textures":["Texture.xznmcl"],"materials":[{"*":"Material.saddle"}],"on_fire_color":{"r":0,"g":0,"b":0,"a":0},"is_hurt_color":{"r":0,"g":0,"b":0,"a":0}}}}

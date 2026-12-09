@@ -14,6 +14,13 @@ needs. No Vibrant Visuals and no combat automation.
   stronger cloud shadows, godrays and galaxy stars.
 - **Actions & Stuff 1.1.39** bundled in **Vanilla Experience** mode (animations, mobs and
   held items only). Blocks, menus and the main-menu panorama stay vanilla.
+- **One merged pack** — the shader and the animations ship as a single resource pack
+  (`Vipern Shader + Actions & Stuff`), so they can never override each other. Vipern
+  installs it, activates it in Global Resources and removes the old separate packs.
+- Actions & Stuff's animations, models, entity files and render controllers are unpacked
+  from its `.brarchive` containers into normal resource-pack folders. That keeps the pack
+  on the `format_version 2` manifest that this Bedrock build actually loads, instead of
+  the `pack_optimization_version` manifest it rejects.
 - **No face blink** — the A&S expression blink is disabled, so player faces look normal.
 - One-click **Inject Shader**, optional auto-inject when Minecraft starts, and an always-on
   Fancy graphics mode so the shader actually loads.
