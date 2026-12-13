@@ -43,8 +43,8 @@
 #pragma comment(lib, "winhttp.lib")
 
 // Launcher version. Keep in sync with Vipern.iss and the release tag.
-#define VIPERN_VERSION_W L"1.2.3"
-static const char* kAppVersion = "1.2.3";
+#define VIPERN_VERSION_W L"1.2.4"
+static const char* kAppVersion = "1.2.4";
 
 // ---------------------------------------------------------------------------
 // State
@@ -76,6 +76,7 @@ struct LauncherSettings {
     bool autoInject = true;
     bool closeAfterInject = false;
     bool checkUpdates = true;
+    bool minimap = false;
     int settingsVersion = 0;
 };
 static LauncherSettings g_cfg;
@@ -228,6 +229,14 @@ static const wchar_t* kShaderPackFolder  = L"Vipern";
 static const char*    kShaderPackName    = "Vipern Shader + Actions & Stuff";
 static const char*    kShaderPackUuid    = "7c1f5a2e-9b3d-4e6f-8a10-2d4c6b8e0f31";
 static const char*    kShaderPackVersion = "[ 1, 2, 2 ]";
+
+// Optional third-party minimap. It is a completely separate resource pack with
+// its own UUID, so it can be switched on and off from Vipern without touching
+// the shader/animation pack, and it can never override Vipern's materials.
+static const wchar_t* kMinimapPackFolder  = L"Minimap3D";
+static const char*    kMinimapPackName    = "Minimap 3D & Compass";
+static const char*    kMinimapPackUuid    = "0b46c024-47d0-4cdf-bf26-1312c3f6e2ea";
+static const char*    kMinimapPackVersion = "[ 0, 8, 10 ]";
 
 // Old separately-installed packs. They are removed from Global Resources and
 // from resource_packs so they cannot fight the merged pack.
@@ -667,6 +676,7 @@ static void LoadSettings() {
     g_cfg.autoInject = SettingsValue(text, "auto_inject", 1) != 0;
     g_cfg.closeAfterInject = SettingsValue(text, "close_after_inject", 0) != 0;
     g_cfg.checkUpdates = SettingsValue(text, "check_updates", 1) != 0;
+    g_cfg.minimap = SettingsValue(text, "minimap", 0) != 0;
     g_cfg.settingsVersion = SettingsValue(text, "settings_version", 0);
 
     // One-time migration. Older builds defaulted auto-inject to off, so any
@@ -688,11 +698,11 @@ static void SaveSettings() {
     snprintf(buf, sizeof(buf),
         "shader=%d\nanimations=%d\nforce_fancy=%d\n"
         "auto_inject=%d\nclose_after_inject=%d\ncheck_updates=%d\n"
-        "settings_version=%d\n",
+        "minimap=%d\nsettings_version=%d\n",
         g_cfg.shader ? 1 : 0, g_cfg.animations ? 1 : 0,
         g_cfg.forceFancy ? 1 : 0, g_cfg.autoInject ? 1 : 0,
         g_cfg.closeAfterInject ? 1 : 0, g_cfg.checkUpdates ? 1 : 0,
-        g_cfg.settingsVersion);
+        g_cfg.minimap ? 1 : 0, g_cfg.settingsVersion);
     WriteTextFile(path, buf);
 }
 
@@ -862,6 +872,7 @@ static bool SyncPackInGlobal(const std::wstring& comjRoot) {
     RemovePackEntry(text, kOldShaderPackUuid);
     RemovePackEntry(text, kOldAnimPackUuid);
     RemovePackEntry(text, kShaderPackUuid);
+    RemovePackEntry(text, kMinimapPackUuid);
 
     size_t lb = text.find('[');
     size_t rb = text.find_last_of(']');
@@ -882,6 +893,8 @@ static bool SyncPackInGlobal(const std::wstring& comjRoot) {
     std::vector<std::string> entries;
     if (g_cfg.shader || g_cfg.animations)
         entries.push_back(PackEntryJson(kShaderPackUuid, kShaderPackVersion, nullptr));
+    if (g_cfg.minimap)
+        entries.push_back(PackEntryJson(kMinimapPackUuid, kMinimapPackVersion, nullptr));
 
     std::string out = "[\n";
     if (!body.empty()) out += body;
@@ -997,6 +1010,28 @@ static void EnsurePackSetup(bool gameRunning) {
                             std::string("Installed the ") + kShaderPackName + " pack.");
                 }
             }
+
+            // The minimap is its own pack. It is installed only while it is
+            // switched on, so turning it off leaves no pack behind for the game
+            // to load, and turning it back on never reinstalls the big pack.
+            if (g_cfg.minimap) {
+                bool updated = false;
+                if (InstallPack(root, kMinimapPackFolder, &updated)) {
+                    if (updated)
+                        Log(LogLevel::Ok,
+                            std::string("Installed the ") + kMinimapPackName + " pack.");
+                } else {
+                    Log(LogLevel::Warn,
+                        std::string(kMinimapPackName) +
+                        " pack is not bundled; copy it into resource_packs.");
+                }
+            } else {
+                std::wstring stale = JoinPath(rp, kMinimapPackFolder);
+                if (PathIsDir(stale)) {
+                    RemoveDirRecursive(stale);
+                    Log(LogLevel::Info, "Removed the optional minimap pack.");
+                }
+            }
         }
         if (PathIsDir(JoinPath(root, L"minecraftpe"))) {
             if (SyncPackInGlobal(root)) synced = true;
@@ -1020,6 +1055,9 @@ static void EnsurePackSetup(bool gameRunning) {
             Log(LogLevel::Ok,
                 std::string("Active in Global Resources: ") + kShaderPackName + ".");
         }
+        if (g_cfg.minimap)
+            Log(LogLevel::Ok,
+                std::string("Also active: ") + kMinimapPackName + " (separate pack).");
     } else {
         Log(LogLevel::Warn,
             "Could not update global_resource_packs.json. Enable the Vipern pack manually.");
@@ -1717,7 +1755,7 @@ static void DrawSplash(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float t) {
 static void DrawSettingsOverlay() {
     if (!g_showSettings) return;
     ImGuiIO& io = ImGui::GetIO();
-    const float w = 424.0f, h = 462.0f;
+    const float w = 424.0f, h = 552.0f;
     ImGui::SetNextWindowPos(
         ImVec2((io.DisplaySize.x - w) * 0.5f, (io.DisplaySize.y - h) * 0.5f),
         ImGuiCond_Always);
@@ -1768,6 +1806,18 @@ static void DrawSettingsOverlay() {
         "Vanilla Experience - animations, mobs and held items only.");
     ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_MUTED),
         "Block textures, menus and the main-menu panorama stay vanilla.");
+
+    ImGui::Spacing();
+    ImGui::TextColored(accent, "3D MINIMAP");
+    ImGui::Separator();
+    changed |= ImGui::Checkbox("Minimap 3D & Compass  (separate pack)",
+        &g_cfg.minimap);
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_MUTED),
+        "Its own resource pack, independent of the shader and animations.");
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_MUTED),
+        "Off removes it from Global Resources and deletes the installed copy.");
+    ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(COL_MUTED),
+        "PBR is stripped so it cannot switch Vibrant Visuals on.");
 
     ImGui::Spacing();
     ImGui::TextColored(accent, "GRAPHICS");

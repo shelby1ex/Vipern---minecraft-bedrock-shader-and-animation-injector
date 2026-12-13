@@ -28,6 +28,10 @@ needs. No Vibrant Visuals and no combat automation.
 - **Always re-armed.** Each launch re-activates the pack in Global Resources and removes
   stale old shader packs from individual worlds, so a world can't silently override Vipern.
 - **Fancy** graphics mode is forced so the forward shader actually loads.
+- **Optional 3D minimap** (`Settings → 3D MINIMAP`). It ships as its **own separate resource
+  pack** with its own UUID, so it can be switched on and off without touching the shader or
+  the animations. Turning it off removes it from Global Resources and deletes the installed
+  copy. Its `pbr` capability is stripped so it can never switch Vibrant Visuals on.
 - Bundled packs are installed **and refreshed** automatically when a new version ships.
 - **Automatic updates** from GitHub Releases, with a manual *Check for updates* action.
 

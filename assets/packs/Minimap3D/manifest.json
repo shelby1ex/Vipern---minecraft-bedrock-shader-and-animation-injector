@@ -1,0 +1,35 @@
+{
+  "format_version": 2,
+  "header": {
+    "name": "Minimap 3D & Compass",
+    "description": "A 3D minimap and world map for Minecraft Bedrock: terrain drawn at an angle, with hills that rise and cliff faces you can see. Created by IcedFoxStudios. Installed by Vipern as an optional pack.",
+    "version": [
+      0,
+      8,
+      10
+    ],
+    "min_engine_version": [
+      1,
+      26,
+      40
+    ],
+    "uuid": "0b46c024-47d0-4cdf-bf26-1312c3f6e2ea"
+  },
+  "modules": [
+    {
+      "type": "resources",
+      "uuid": "76bcfb94-9c8e-4bca-bc5e-de3fb1f6cfe7",
+      "version": [
+        0,
+        8,
+        10
+      ]
+    }
+  ],
+  "metadata": {
+    "authors": [
+      "Iced Fox Studios"
+    ],
+    "product_type": "addon"
+  }
+}
