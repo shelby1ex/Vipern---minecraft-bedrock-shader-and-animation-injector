@@ -43,8 +43,8 @@
 #pragma comment(lib, "winhttp.lib")
 
 // Launcher version. Keep in sync with Vipern.iss and the release tag.
-#define VIPERN_VERSION_W L"1.2.4"
-static const char* kAppVersion = "1.2.4";
+#define VIPERN_VERSION_W L"1.2.5"
+static const char* kAppVersion = "1.2.5";
 
 // ---------------------------------------------------------------------------
 // State
@@ -1752,14 +1752,30 @@ static void DrawSplash(ImDrawList* dl, ImVec2 wp, ImVec2 ws, float t) {
 }
 
 // Settings overlay. Uses ImGui widgets so it stays readable and compact.
+static ImVec2 g_settingsPos(-1.0f, -1.0f);
+static ImVec2 g_settingsSize(424.0f, 552.0f);
+
 static void DrawSettingsOverlay() {
     if (!g_showSettings) return;
     ImGuiIO& io = ImGui::GetIO();
-    const float w = 424.0f, h = 552.0f;
-    ImGui::SetNextWindowPos(
-        ImVec2((io.DisplaySize.x - w) * 0.5f, (io.DisplaySize.y - h) * 0.5f),
-        ImGuiCond_Always);
-    ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Always);
+
+    // First open (or after "Center window"): middle of the launcher, fully on
+    // screen. After that the position is whatever the user dragged it to, and
+    // it survives closing and reopening the window.
+    if (g_settingsPos.x < 0.0f || g_settingsPos.y < 0.0f) {
+        g_settingsPos = ImVec2(
+            (io.DisplaySize.x - g_settingsSize.x) * 0.5f,
+            (io.DisplaySize.y - g_settingsSize.y) * 0.5f);
+    }
+    // Keep a strip of the title bar reachable so it can never be lost off-screen.
+    if (g_settingsPos.x < 60.0f - g_settingsSize.x) g_settingsPos.x = 60.0f - g_settingsSize.x;
+    if (g_settingsPos.x > io.DisplaySize.x - 60.0f) g_settingsPos.x = io.DisplaySize.x - 60.0f;
+    if (g_settingsPos.y < 0.0f) g_settingsPos.y = 0.0f;
+    if (g_settingsPos.y > io.DisplaySize.y - 34.0f) g_settingsPos.y = io.DisplaySize.y - 34.0f;
+
+    ImGui::SetNextWindowPos(g_settingsPos, ImGuiCond_Always);
+    ImGui::SetNextWindowSize(g_settingsSize, ImGuiCond_Always);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(388.0f, 320.0f), ImVec2(1400.0f, 1200.0f));
     if (g_focusSettings) {
         ImGui::SetNextWindowFocus();
         g_focusSettings = false;
@@ -1787,8 +1803,11 @@ static void DrawSettingsOverlay() {
 
     bool open = true;
     ImGui::Begin("Vipern Settings", &open, ImGuiWindowFlags_NoCollapse |
-        ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoScrollbar);
+        ImGuiWindowFlags_NoSavedSettings);
+
+    // Remember where the user put it, and how big they made it.
+    g_settingsPos = ImGui::GetWindowPos();
+    g_settingsSize = ImGui::GetWindowSize();
     g_showSettings = open;
 
     bool changed = false;
@@ -1840,14 +1859,18 @@ static void DrawSettingsOverlay() {
     ImGui::PopStyleColor();
 
     ImGui::Spacing();
-    if (ImGui::Button("Apply now", ImVec2(132, 30))) {
+    if (ImGui::Button("Apply now", ImVec2(120, 30))) {
         SaveSettings();
         Log(LogLevel::Info, "Applying pack settings...");
         StartApplySettings();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Open pack folder", ImVec2(170, 30))) {
+    if (ImGui::Button("Open pack folder", ImVec2(150, 30))) {
         OpenResourcePacksFolder();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Center", ImVec2(80, 30))) {
+        g_settingsPos = ImVec2(-1.0f, -1.0f);  // re-center on the next frame
     }
     if (changed) SaveSettings();
 
